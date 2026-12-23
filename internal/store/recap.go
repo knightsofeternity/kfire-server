@@ -88,6 +88,7 @@ type RecapHearthstoneMatch struct {
 // "six matches this evening" would give away exactly what the toggle hides.
 //
 // A member always sees themselves, and an admin sees everyone, as elsewhere.
+// In Rocket League, a member also sees whoever played the same match.
 type RecapViewer struct {
 	UserID  string
 	IsAdmin bool
@@ -104,7 +105,13 @@ func (s *Store) RocketLeagueMatchesBetween(ctx context.Context, from, to time.Ti
 		       m.mvp, m.duration_seconds, m.played_at
 		FROM rocket_league_matches m
 		JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
-		                       AND (u.sessions_visible OR u.id = $3 OR $4)
+		                       AND (u.sessions_visible OR u.id = $3 OR $4
+		                            -- a teammate or opponent of that very match
+		                            -- saw them in the game: hiding them there
+		                            -- would only split the match in two
+		                            OR (m.match_key IS NOT NULL AND EXISTS (
+		                                SELECT 1 FROM rocket_league_matches v
+		                                WHERE v.match_key = m.match_key AND v.user_id = $3)))
 		JOIN games g ON g.id = m.game_id
 		WHERE m.played_at >= $1 AND m.played_at < $2
 		ORDER BY m.played_at ASC, u.username ASC`, from, to, v.UserID, v.IsAdmin)
