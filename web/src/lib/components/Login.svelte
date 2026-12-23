@@ -15,6 +15,9 @@
 	let identifier = $state('');
 	let password = $state('');
 	let error = $state('');
+	// After a refused sign-in on an invite-only instance: the visitor may simply
+	// have no account yet (most often the case), so say how to get one.
+	let noAccountHint = $state(false);
 	let busy = $state(false);
 
 	let inviteCode = $state<string | null>(null);
@@ -59,6 +62,7 @@
 	async function submit(e: Event) {
 		e.preventDefault();
 		error = '';
+		noAccountHint = false;
 		busy = true;
 		try {
 			if (mode === 'forgot') {
@@ -72,10 +76,14 @@
 				await auth.login(identifier, password);
 			}
 		} catch (err) {
+			const invalid = err instanceof ApiError && err.code === 'invalid_credentials';
+			noAccountHint = invalid && mode === 'login' && !canRegister;
 			error =
 				err instanceof ApiError && err.code === 'rate_limited'
 					? t('login.forgotTooMany')
-					: err instanceof Error
+					: invalid
+						? t('login.invalid')
+						: err instanceof Error
 						? err.message
 						: t('login.genericError');
 		} finally {
@@ -192,6 +200,11 @@
 				{/if}
 
 				{#if error}<p class="text-sm text-red-500">{error}</p>{/if}
+				{#if noAccountHint}
+					<p class="rounded-lg bg-[var(--color-brand)]/10 px-3 py-2 text-xs text-[var(--color-brand)]">
+						{t('login.invalidNoAccount')}
+					</p>
+				{/if}
 
 				<button type="submit" disabled={busy} class="btn-pd violet mt-1 w-full">
 					{busy

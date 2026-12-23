@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -161,9 +162,17 @@ func (s *Store) CreateUser(ctx context.Context, orgID, username, email, password
 }
 
 // GetUserByLogin fetches a user by username or email.
+//
+// The match ignores case and surrounding spaces: a member types « Ysios » for
+// the account « ysios », or their address with the capital a phone added. An
+// exact match still wins should two accounts differ only by case.
 func (s *Store) GetUserByLogin(ctx context.Context, login string) (User, error) {
+	login = strings.TrimSpace(login)
 	row := s.pool.QueryRow(ctx,
-		`SELECT `+userColumns+` FROM users WHERE username = $1 OR email = $1`, login)
+		`SELECT `+userColumns+` FROM users
+		 WHERE lower(username) = lower($1) OR lower(email) = lower($1)
+		 ORDER BY (username = $1 OR email = $1) DESC, created_at
+		 LIMIT 1`, login)
 	return scanUser(row)
 }
 

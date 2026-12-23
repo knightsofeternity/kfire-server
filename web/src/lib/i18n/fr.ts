@@ -72,6 +72,9 @@ export const fr: Catalog = {
 		createOne: 'En créer un',
 		signinLink: 'Se connecter',
 		inviteOnly: "L'inscription est sur invitation. Demandez un lien à un administrateur.",
+		invalid: 'Pseudo, e-mail ou mot de passe incorrect.',
+		invalidNoAccount:
+			"Pas encore de compte ? Il se crée avec un lien d'invitation : demandez-le à un administrateur, puis ouvrez-le pour choisir votre pseudo et votre mot de passe.",
 		forgot: 'Mot de passe oublié ?',
 		forgotTitle: 'Recevez par e-mail un lien pour choisir un nouveau mot de passe.',
 		forgotSend: 'Envoyer le lien',

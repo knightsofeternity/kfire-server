@@ -233,7 +233,8 @@ type RocketLeagueReport struct {
 	Username  string
 	AvatarURL *string
 	// Visible says whether the viewer may see this member named: the member
-	// themself, an admin, or a member who left sessions_visible on.
+	// themself, an admin, a member who left sessions_visible on, or anyone
+	// who played that very match (they saw each other in the game anyway).
 	Visible         bool
 	MatchKey        *string
 	TeamBlueScore   int
@@ -245,7 +246,10 @@ type RocketLeagueReport struct {
 // viewer is an admin); $1 and $4 belong to each query.
 const rocketLeagueReportColumns = `
 		SELECT m.id, m.user_id, u.username, u.avatar_url,
-		       (u.sessions_visible OR u.id = $2 OR $3) AS visible,
+		       (u.sessions_visible OR u.id = $2 OR $3
+		        OR (m.match_key IS NOT NULL AND EXISTS (
+		            SELECT 1 FROM rocket_league_matches v
+		            WHERE v.match_key = m.match_key AND v.user_id = $2))) AS visible,
 		       m.match_key, m.team_blue_score, m.team_orange_score,
 		       m.player_team, m.score, m.goals, m.assists, m.saves, m.shots, m.demos
 		FROM rocket_league_matches m

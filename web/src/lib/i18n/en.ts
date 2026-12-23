@@ -71,6 +71,9 @@ export const en = {
 		createOne: 'Create one',
 		signinLink: 'Sign in',
 		inviteOnly: 'Registration is invite-only. Ask an admin for an invite link.',
+		invalid: 'Wrong username, email or password.',
+		invalidNoAccount:
+			'No account yet? It is created from an invite link: ask an admin for one, then open it to choose your username and password.',
 		forgot: 'Forgot your password?',
 		forgotTitle: 'Receive a link by email to choose a new password.',
 		forgotSend: 'Send the link',
