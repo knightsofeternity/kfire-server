@@ -139,6 +139,9 @@ type Hub struct {
 	// detector. Here, the lock already protecting the rest of the shared
 	// state takes care of it.
 	liveVisible map[string]bool
+	// catalogVersion fingerprints the games catalog clients download, see
+	// catalog.go. Nil until the first RefreshCatalogVersion.
+	catalogVersion atomic.Pointer[string]
 }
 
 // NewHub creates an empty hub. jwtSecret verifies the access tokens presented
@@ -422,11 +425,15 @@ func (c *client) handleHello(h *Hub, env Envelope) {
 		slog.Error("ws: latest open session", "user_id", u.ID, "err", err)
 	}
 
-	c.sendEnvelope("hello_ack", map[string]any{
+	ack := map[string]any{
 		"protocol_version":           protocolVersion,
 		"heartbeat_interval_seconds": 30,
 		"session_resumed":            sess != nil,
-	})
+	}
+	if v := h.currentCatalogVersion(); v != "" {
+		ack["catalog_version"] = v
+	}
+	c.sendEnvelope("hello_ack", ack)
 	slog.Info("ws: client authenticated", "user_id", u.ID, "username", u.Username, "client", p.Client)
 
 	if firstConn {

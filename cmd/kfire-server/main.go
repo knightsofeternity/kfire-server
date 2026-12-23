@@ -114,7 +114,8 @@ func main() {
 
 	// Games catalog: seeded on first boot, then kept in step with Discord's
 	// list. Runs in the background so startup stays fast when upstream is slow.
-	go refreshCatalog(pollCtx, st)
+	hub.RefreshCatalogVersion(pollCtx)
+	go refreshCatalog(pollCtx, st, hub)
 
 	// Sweeps away live match states that no sample has refreshed since
 	// liveTTL, for the member whose game crashed without closing the socket.
@@ -230,7 +231,7 @@ const (
 // refreshCatalog imports the Discord detectable-games catalog (~10k games) when
 // it is missing or a week old, until the context is cancelled. The last import
 // is stamped in the database, so the schedule survives restarts.
-func refreshCatalog(ctx context.Context, st *store.Store) {
+func refreshCatalog(ctx context.Context, st *store.Store, hub *ws.Hub) {
 	var lastImport time.Time
 	timer := time.NewTimer(catalogFirstCheck)
 	defer timer.Stop()
@@ -250,6 +251,7 @@ func refreshCatalog(ctx context.Context, st *store.Store) {
 				} else {
 					lastImport = time.Now()
 					slog.Info("games catalog: imported", "reason", reason, "games", n)
+					hub.RefreshCatalogVersion(ctx)
 				}
 			}
 			timer.Reset(catalogCheckEvery)

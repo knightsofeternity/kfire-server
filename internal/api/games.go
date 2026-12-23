@@ -249,5 +249,6 @@ func (h *handlers) syncGames(c *fiber.Ctx) error {
 		slog.Error("games sync: stamp", "err", err)
 	}
 	slog.Info("games sync: done", "upserted", n)
+	h.hub.RefreshCatalogVersion(c.Context())
 	return c.JSON(fiber.Map{"upserted": n})
 }
