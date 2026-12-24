@@ -171,21 +171,79 @@ func (c *Connector) Account(ctx context.Context, token string) (Account, error) 
 }
 
 func (c *Connector) Presence(ctx context.Context, token, xuid string) (*Presence, error) {
-	var payload []struct {
-		State   string `json:"state"`
-		Devices []struct {
-			Titles []struct {
-				ID    string `json:"id"`
-				Name  string `json:"name"`
-				State string `json:"state"`
-			} `json:"titles"`
-		} `json:"devices"`
-	}
-	found, err := c.get(ctx, "/api/v2/"+xuid+"/presence", token, &payload)
-	if err != nil || !found || len(payload) == 0 {
+	var raw json.RawMessage
+	found, err := c.get(ctx, "/api/v2/"+xuid+"/presence", token, &raw)
+	if err != nil || !found {
 		return &Presence{}, err
 	}
-	for _, d := range payload[0].Devices {
+	return parsePresence(raw)
+}
+
+// presenceRecord is one OpenXBL presence record. Offline members only carry
+// state and lastSeen; online ones list their devices and running titles.
+type presenceRecord struct {
+	State   string `json:"state"`
+	Devices []struct {
+		Titles []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			State string `json:"state"`
+		} `json:"titles"`
+	} `json:"devices"`
+}
+
+// parsePresence accepts the three shapes OpenXBL has used for
+// /api/v2/{xuid}/presence:
+//   - a bare array of records (the original v2 shape);
+//   - an envelope {"code": 200, "content": {record}} (current shape, seen
+//     2026-12: decoding it as an array failed on every poll, ~2 000 warnings
+//     a day, and no Xbox presence was ever detected);
+//   - a single bare record.
+//
+// A non-2xx code in the envelope is an error.
+func parsePresence(raw json.RawMessage) (*Presence, error) {
+	raw = bytes.TrimSpace(raw)
+	var records []presenceRecord
+	switch {
+	case len(raw) == 0 || bytes.Equal(raw, []byte("null")):
+		return &Presence{}, nil
+	case raw[0] == '[':
+		if err := json.Unmarshal(raw, &records); err != nil {
+			return &Presence{}, err
+		}
+	case raw[0] == '{':
+		var env struct {
+			Code    *int            `json:"code"`
+			Content json.RawMessage `json:"content"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			return &Presence{}, err
+		}
+		if env.Code != nil && (*env.Code < 200 || *env.Code > 299) {
+			return &Presence{}, fmt.Errorf("openxbl presence: code %d", *env.Code)
+		}
+		body := raw
+		if len(bytes.TrimSpace(env.Content)) > 0 {
+			body = bytes.TrimSpace(env.Content)
+		}
+		if len(body) > 0 && body[0] == '[' {
+			if err := json.Unmarshal(body, &records); err != nil {
+				return &Presence{}, err
+			}
+		} else {
+			var r presenceRecord
+			if err := json.Unmarshal(body, &r); err != nil {
+				return &Presence{}, err
+			}
+			records = []presenceRecord{r}
+		}
+	default:
+		return &Presence{}, fmt.Errorf("openxbl presence: unexpected payload")
+	}
+	if len(records) == 0 {
+		return &Presence{}, nil
+	}
+	for _, d := range records[0].Devices {
 		for _, ti := range d.Titles {
 			if ti.State == "Active" && ti.Name != "" {
 				return &Presence{Playing: true, TitleID: ti.ID, TitleName: ti.Name}, nil
